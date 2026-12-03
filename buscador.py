@@ -3,8 +3,8 @@
 Pensado para el plan gratis de SerpApi (250 busquedas por mes). Cada dia hace:
 
 1. Radar (1 busqueda por ciudad y mes): Google Travel Explore devuelve el ida y
-   vuelta mas barato de todo el mes, sin fijar fechas. Alterna dia por medio
-   entre viajes de ~1 semana y de ~2 semanas.
+   vuelta mas barato de todo el mes, sin fijar fechas, para viajes de ~2
+   semanas.
 2. Tramos (rotativos): pasajes solo ida de Google Flights para una fecha fija.
    El precio mas barato de cada tramo se guarda en un archivo de estado y se
    combinan idas y vueltas de la misma ciudad que cumplan la estadia.
@@ -37,13 +37,13 @@ CONFIG = {
     "destino": "MIA,FLL",  # Miami y Fort Lauderdale (a 40 min de Miami)
     "primera_salida": "2027-02-01",
     "ultimo_regreso": "2027-03-31",
-    "estadia_min": 7,
-    "estadia_max": 21,
+    "estadia_min": 13,
+    "estadia_max": 20,
     # 4 radares (2 ciudades x 2 meses) + 4 tramos = 8 busquedas por dia,
     # ~240 por mes: no dispares corridas a mano.
     "tramos_por_dia": 4,
     "usar_radar": True,
-    # Con 208 tramos y 4 por dia, cada uno se actualiza cada ~52 dias.
+    # Con 184 tramos y 4 por dia, cada uno se actualiza cada ~46 dias.
     "max_edad_dias": 60,
     # Las aerolineas cobran tarifa de adulto desde los 12 anios:
     # 2 adultos + adolescente de 14 = 3 adultos, nena de 6 = 1 menor.
@@ -356,7 +356,7 @@ def main():
     estado = cargar_estado(args.estado)
     avisados = estado.pop(AVISADOS, {})
     radar, tramo = (demo_radar, demo_tramo) if args.demo else (buscar_radar, buscar_tramo)
-    duracion = 2 if hoy.toordinal() % 2 else 3  # alterna ~1 y ~2 semanas
+    duracion = 3  # ~2 semanas: los de ~1 semana quedan fuera de la estadia minima
 
     tareas = []
     if cfg["usar_radar"]:
