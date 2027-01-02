@@ -33,23 +33,26 @@ from email.message import EmailMessage
 CONFIG = {
     # nombre -> codigos de aeropuerto (separados por coma) de cada ciudad;
     # el radar usa solo el primero.
-    "origenes": {"Buenos Aires": "EZE,AEP", "Santiago": "SCL"},
-    "destino": "MIA,FLL",  # Miami y Fort Lauderdale (a 40 min de Miami)
+    "origenes": {"Tucuman": "TUC"},
+    "destino": "FLN",
+    "nombre_destino": "Florianopolis",
     "primera_salida": "2027-02-01",
-    "ultimo_regreso": "2027-03-31",
-    "estadia_min": 13,
-    "estadia_max": 20,
-    # 4 radares (2 ciudades x 2 meses) + 4 tramos = 8 busquedas por dia,
-    # ~240 por mes: no dispares corridas a mano.
-    "tramos_por_dia": 4,
-    "usar_radar": True,
-    # Con 184 tramos y 4 por dia, cada uno se actualiza cada ~46 dias.
-    "max_edad_dias": 60,
+    "ultimo_regreso": "2027-02-28",
+    # Alrededor de 10 dias.
+    "estadia_min": 9,
+    "estadia_max": 11,
+    # 38 tramos (19 idas y 19 vueltas), 6 por dia: cada tramo se actualiza
+    # cada ~6 dias con ~180 busquedas por mes. No dispares corridas a mano.
+    "tramos_por_dia": 6,
+    # El radar solo sirve para viajes de ~1 o ~2 semanas: no encaja con 10 dias.
+    "usar_radar": False,
+    "max_edad_dias": 10,
     # Las aerolineas cobran tarifa de adulto desde los 12 anios:
     # 2 adultos + adolescente de 14 = 3 adultos, nena de 6 = 1 menor.
     "adultos": 3,
     "menores": 1,
-    "precio_max_por_persona": 600,
+    # USD 2000 ida y vuelta para los 4.
+    "precio_max_por_persona": 500,
     "moneda": "USD",
 }
 
@@ -98,7 +101,9 @@ def clave(ciudad, sentido, fecha):
 
 def tramos_de_hoy(cfg, estado, todas=False):
     """Los tramos con el precio mas viejo (primero los nunca buscados)."""
-    tramos = todos_los_tramos(cfg)
+    hoy = date.today()
+    # Google Flights no busca fechas pasadas.
+    tramos = [t for t in todos_los_tramos(cfg) if t[2] > hoy]
     if todas:
         return tramos
     orden = sorted(range(len(tramos)), key=lambda i: (
@@ -183,12 +188,13 @@ def combo_radar(ciudad, salida, regreso, vuelo, cfg):
 
 def demo_tramo(ciudad, sentido, fecha, cfg, api_key=None):
     base = 1500 if sentido == "ida" else 1050
-    total = base + (fecha.day % 4) * 150 + (200 if ciudad == "Santiago" else 0)
+    total = base + (fecha.day % 4) * 150
     codigo = cfg["origenes"][ciudad][:3]
+    destino = cfg["destino"][:3]
     return {
         "total": total,
         "aerolineas": "Aerolinea Demo",
-        "ruta": f"{codigo} > PUJ > MIA" if sentido == "ida" else f"MIA > PUJ > {codigo}",
+        "ruta": f"{codigo} > AEP > {destino}" if sentido == "ida" else f"{destino} > AEP > {codigo}",
         "sale": f"{fecha.isoformat()} 04:45",
         "llega": f"{fecha.isoformat()} 15:08",
         "duracion_h": 12.4,
@@ -271,7 +277,7 @@ def visto(fecha_iso, hoy):
 
 def texto_combo(c, cfg, hoy):
     m = cfg["moneda"]
-    lineas = [f"{c['ciudad']} - Miami | {c['salida']} al {c['regreso']} | "
+    lineas = [f"{c['ciudad']} - {cfg['nombre_destino']} | {c['salida']} al {c['regreso']} | "
               f"{c['dias']} dias | {m} {c['por_persona']} por persona "
               f"({m} {c['total']} en total)"]
     if c["fuente"] == "radar":
@@ -299,7 +305,7 @@ def enviar_mail(combos, nuevas, cfg, hoy, prueba=False):
                  f"Estas son las mejores combinaciones de hoy, esten o no bajo {tope} "
                  "por persona:")
     else:
-        intro = (f"Hay {len(combos)} combinacion(es) de ida y vuelta a Miami a {tope} o "
+        intro = (f"Hay {len(combos)} combinacion(es) de ida y vuelta a {cfg['nombre_destino']} a {tope} o "
                  f"menos por persona ({pasajeros(cfg)} pasajeros), {len(nuevas)} "
                  "nueva(s) o mas barata(s) desde el ultimo aviso (marcadas con NUEVA):")
     cuerpo = [intro, ""]
@@ -314,7 +320,7 @@ def enviar_mail(combos, nuevas, cfg, hoy, prueba=False):
     mejor = combos[0]
     msg = EmailMessage()
     msg["Subject"] = ("[Prueba] " if prueba else "") + (
-        f"Vuelos a Miami: {len(combos)} combinacion(es) desde {m} "
+        f"Vuelos a {cfg['nombre_destino']}: {len(combos)} combinacion(es) desde {m} "
         f"{mejor['por_persona']} por persona")
     msg["From"] = os.environ["SMTP_USER"]
     msg["To"] = os.environ["ALERT_TO"]
@@ -336,8 +342,8 @@ def main():
     parser.add_argument("--umbral", type=float,
                         help="precio maximo por persona (pisa la config)")
     parser.add_argument("--todas", action="store_true",
-                        help="busca todos los tramos hoy (gasta muchisimas "
-                             "busquedas: usar solo con un plan pago)")
+                        help="busca todos los tramos hoy (gasta una "
+                             "busqueda por tramo)")
     parser.add_argument("--mail-prueba", action="store_true",
                         help="envia un mail con las mejores combinaciones aunque "
                              "ninguna este bajo el umbral")
